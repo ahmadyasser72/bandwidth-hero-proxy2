@@ -84,6 +84,7 @@ exports.handler = async (e) => {
   }
   const parsedUrl = new URL(r);
   if (isPrivateHost(parsedUrl.hostname)) {
+    console.error(parsedUrl.href)
     return { statusCode: 403, headers: CORS_HEADERS, body: "Forbidden" };
   }
 
@@ -127,6 +128,7 @@ exports.handler = async (e) => {
       );
 
       if (!response.ok) {
+        console.error(await response.text(),response.status)
         return { statusCode: response.status || 302, headers: CORS_HEADERS, body: "" };
       }
 
