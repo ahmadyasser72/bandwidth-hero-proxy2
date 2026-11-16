@@ -6,15 +6,15 @@
  * This repo:              himshim/bandwidth-hero-proxy2 (MIT)
  */
 
-const pick           = require("../util/pick");
-const fetch          = require("node-fetch");
+const pick = require("../util/pick");
+const fetch = require("node-fetch");
 const shouldCompress = require("../util/shouldCompress");
-const compress       = require("../util/compress");
+const compress = require("../util/compress");
 
 const DEFAULT_QUALITY = 40;
 
 const CORS_HEADERS = {
-  "Access-Control-Allow-Origin":  "*",
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "*",
 };
@@ -50,7 +50,7 @@ function isPrivateHost(hostname) {
 
 function fetchWithTimeout(url, options, ms) {
   const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("FETCH_TIMEOUT")), ms)
+    setTimeout(() => reject(new Error("FETCH_TIMEOUT")), ms),
   );
   return Promise.race([fetch(url, options), timeout]);
 }
@@ -75,7 +75,9 @@ exports.handler = async (e) => {
     return { statusCode: 200, headers: CORS_HEADERS, body: "bandwidth-hero-proxy" };
   }
 
-  try { r = JSON.parse(r); } catch {}
+  try {
+    r = JSON.parse(r);
+  } catch {}
   Array.isArray(r) && (r = r.join("&url="));
   r = r.replace(/http:\/\/1\.1\.\d\.\d\/bmi\/(https?:\/\/)?/i, "http://");
 
@@ -84,6 +86,7 @@ exports.handler = async (e) => {
   }
   const parsedUrl = new URL(r);
   if (isPrivateHost(parsedUrl.hostname)) {
+    console.error(parsedUrl.href);
     return { statusCode: 403, headers: CORS_HEADERS, body: "Forbidden" };
   }
 
@@ -97,43 +100,37 @@ exports.handler = async (e) => {
   const grayscale = o === "1";
 
   // Accept both param names for compatibility with original and our extension.
-  const quality  = parseInt(q || l, 10) || DEFAULT_QUALITY;
+  const quality = parseInt(q || l, 10) || DEFAULT_QUALITY;
 
   const maxWidth = parseInt(mw, 10) || 0;
 
   try {
-    let upstreamHeaders = {}, body, contentType;
+    let upstreamHeaders = {},
+      body,
+      contentType;
 
     try {
       const response = await fetchWithTimeout(
         r,
         {
           headers: {
-            ...pick(e.headers, ["cookie", "dnt", "referer"]),
             "user-agent":
-              e.headers["user-agent"] ||
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "accept":
-              e.headers["accept"] ||
-              "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-            "accept-language": e.headers["accept-language"] || "en-US,en;q=0.9",
-            "accept-encoding": "identity",
-            "x-forwarded-for": e.headers["x-forwarded-for"] || e.ip,
-            via: "1.1 bandwidth-hero",
+              "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+            accept:
+              "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           },
-          redirect: "follow",
         },
-        8000
+        8000,
       );
 
       if (!response.ok) {
+        console.error(await response.text(), response.status);
         return { statusCode: response.status || 302, headers: CORS_HEADERS, body: "" };
       }
 
       upstreamHeaders = response.headers;
-      body            = await response.buffer();
-      contentType     = response.headers.get("content-type") || "";
-
+      body = await response.buffer();
+      contentType = response.headers.get("content-type") || "";
     } catch (fetchErr) {
       if (fetchErr.message === "FETCH_TIMEOUT") {
         return { statusCode: 504, headers: CORS_HEADERS, body: "Upstream fetch timed out" };
@@ -145,8 +142,8 @@ exports.handler = async (e) => {
       console.log("Non-image content-type:", contentType, "for URL:", r);
       return {
         statusCode: 415,
-        headers:    CORS_HEADERS,
-        body:       `Upstream returned non-image response (${contentType})`,
+        headers: CORS_HEADERS,
+        body: `Upstream returned non-image response (${contentType})`,
       };
     }
 
@@ -158,8 +155,8 @@ exports.handler = async (e) => {
     if (!shouldCompress(contentType, originalSize, useWebp)) {
       console.log("Bypassing compression. Size:", originalSize);
       return {
-        statusCode:      200,
-        body:            body.toString("base64"),
+        statusCode: 200,
+        body: body.toString("base64"),
         isBase64Encoded: true,
         headers: {
           ...CORS_HEADERS,
@@ -170,9 +167,11 @@ exports.handler = async (e) => {
       };
     }
 
-    const { err, output, headers: compressedHeaders } = await compress(
-      body, useWebp, grayscale, quality, originalSize, maxWidth
-    );
+    const {
+      err,
+      output,
+      headers: compressedHeaders,
+    } = await compress(body, useWebp, grayscale, quality, originalSize, maxWidth);
 
     if (err) {
       console.log("Compression failed:", r);
@@ -180,12 +179,12 @@ exports.handler = async (e) => {
     }
 
     console.log(
-      `From ${originalSize}, saved: ${((originalSize - output.length) / originalSize * 100).toFixed(1)}%`
+      `From ${originalSize}, saved: ${(((originalSize - output.length) / originalSize) * 100).toFixed(1)}%`,
     );
 
     return {
-      statusCode:      200,
-      body:            output.toString("base64"),
+      statusCode: 200,
+      body: output.toString("base64"),
       isBase64Encoded: true,
       headers: {
         ...CORS_HEADERS,
@@ -195,7 +194,6 @@ exports.handler = async (e) => {
         ...compressedHeaders,
       },
     };
-
   } catch (err) {
     console.error(err);
     return { statusCode: 500, headers: CORS_HEADERS, body: err.message || "" };
